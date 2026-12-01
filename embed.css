@@ -62,3 +62,101 @@ html.embedded,html.embedded body{width:390px;height:848px;min-width:0;min-height
 .device-fault-badge:focus-visible{outline-offset:-6px}
 .v3-device .device-fault-badge{top:9px;right:13px}
 .v3-device .device-fault-badge:not([hidden]) + .device-fault-badge{right:57px}
+
+#phone.device-fault-review .night-card {
+  height:auto;
+}
+#phone.device-fault-review .night-card .toggle {
+  margin-inline-start:auto;
+}
+.pause-light-setting {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:52px;
+  border-top:1px solid #f2efef;
+  font-size:14px;
+  font-weight:500;
+}
+.pause-light-setting:focus-within {
+  outline:2px solid #9f294a;
+  outline-offset:2px;
+  border-radius:6px;
+}
+.pause-light-value {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  color:#746b70;
+  font-weight:400;
+  white-space:nowrap;
+}
+.pause-light-value .chevron {
+  width:12px;
+  height:12px;
+  fill:none;
+  stroke:#9d9297;
+  stroke-width:1.5;
+}
+.pause-light-setting select {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  opacity:0;
+  cursor:pointer;
+}
+
+#phone.device-fault-review .level-column:has(.level-rail.restricted) .level-caption {
+  color:#97868c;
+}
+#phone.device-fault-review .level-rail.restricted {
+  opacity:1;
+}
+#phone.device-fault-review .level-rail.restricted .tick {
+  opacity:.5;
+}
+#phone.device-fault-review .level-rail.restricted .level-thumb {
+  background:#f0e0e5;
+  color:#796970;
+}
+
+#phone.has-blocked-pump {
+  --fault-muted-fill:#f0e0e5;
+  --fault-muted-text:#796970;
+}
+#phone.has-blocked-pump .mode-switch {
+  background:#f8f2f1;
+}
+#phone.has-blocked-pump .mode-option {
+  color:var(--fault-muted-text);
+}
+#phone.has-blocked-pump .mode-option.active {
+  background:#fff8f8;
+  box-shadow:inset 0 0 0 1px #f1e5e8;
+}
+#phone.has-blocked-pump .mode-option img {
+  filter:saturate(.37);
+  opacity:.54;
+}
+#phone.has-blocked-pump .night-card {
+  background:#fffdfb;
+}
+#phone.has-blocked-pump .night-heading,
+#phone.has-blocked-pump .pause-light-setting,
+#phone.has-blocked-pump .pause-light-value {
+  color:var(--fault-muted-text);
+}
+#phone.has-blocked-pump .night-heading svg {
+  stroke:var(--fault-muted-text);
+}
+#phone.has-blocked-pump .night-card .toggle {
+  background:var(--fault-muted-fill);
+}
+#phone.has-blocked-pump .start-pumping {
+  background:var(--fault-muted-fill);
+  color:var(--fault-muted-text);
+  box-shadow:none;
+}

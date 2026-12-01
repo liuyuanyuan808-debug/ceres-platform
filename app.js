@@ -28,9 +28,10 @@
   const $ = (s, root = document) => root.querySelector(s);
   const $$ = (s, root = document) => [...root.querySelectorAll(s)];
   const phone = $('#phone'), content = $('#page-content'), actions = $('#pumping-actions'), modal = $('#modal-layer');
-  const state = {page:'control',mode:'stimulation',levels:{L:1,R:1},night:true,nightPreference:false,brightness:50,autoNight:true,running:false,startedAt:0,elapsed:0,activeSides:{L:false,R:false},elapsedSides:{L:0,R:0},sideStartedAt:{L:0,R:0},hold:null,record:null,dialog:null,checks:{L:true,R:true},saving:false};
+  const pauseLightDurations = [5, 15, 30];
+  const state = {page:'control',mode:'stimulation',levels:{L:1,R:1},night:true,nightPreference:false,brightness:50,pauseLightSeconds:15,autoNight:true,running:false,startedAt:0,elapsed:0,activeSides:{L:false,R:false},elapsedSides:{L:0,R:0},sideStartedAt:{L:0,R:0},hold:null,record:null,dialog:null,checks:{L:true,R:true},saving:false};
   let restoredReviewUI=false;
-  const reviewUIKeys=['page','mode','levels','night','nightPreference','brightness','autoNight','running','startedAt','elapsed','activeSides','elapsedSides','sideStartedAt','checks'];
+  const reviewUIKeys=['page','mode','levels','night','nightPreference','brightness','pauseLightSeconds','autoNight','running','startedAt','elapsed','activeSides','elapsedSides','sideStartedAt','checks'];
   if(embedded&&!freshReview)try{const saved=JSON.parse(appStorage.getItem('review-ui')||'null');if(saved){for(const key of reviewUIKeys)if(key in saved)state[key]=saved[key];restoredReviewUI=true;}}catch{}
   if(embedded)addEventListener('pagehide',()=>{const saved=Object.fromEntries(reviewUIKeys.map(key=>[key,state[key]]));saved.scrollTop=content.scrollTop;appStorage.setItem('review-ui',JSON.stringify(saved));});
   const issues=window.PrototypeIssueModel.create({storage:appStorage,now:reviewNow,faultDefinitions});
@@ -231,11 +232,17 @@
     eventBlocker.hidden=false;phone.classList.add('blocking-open');$('#demo-blocking').setAttribute('aria-pressed','true');closeBlockingButton.focus({preventScroll:true});
   }
   function updateFaultControls(){
+    if(deviceFaultReview)phone.classList.toggle('has-blocked-pump',issues.blocked('L')||issues.blocked('R'));
     const wholeDeviceFault=issues.data.faults.some(fault=>issues.definitions[fault.code].scope==='device');
     for(const side of ['L','R']){
       const blocked=issues.blocked(side),restricted=issues.heatingRestricted(side);
       const rail=$(`[data-level="${side}"]`);
-      if(rail){const visuallyUnavailable=Boolean(levelRestriction(side))||(blocked&&(!wholeDeviceFault||v3ProReview));rail.setAttribute('aria-disabled',String(visuallyUnavailable));rail.tabIndex=0;rail.classList.toggle('restricted',visuallyUnavailable);}
+      if(rail){
+        const visuallyUnavailable=deviceFaultReview?levelBlocked(side):blocked&&!wholeDeviceFault;
+        rail.setAttribute('aria-disabled',String(visuallyUnavailable));
+        rail.tabIndex=0;
+        rail.classList.toggle('restricted',visuallyUnavailable);
+      }
       const note=$(`[data-device-note="${side}"]`);
       if(note){
         note.textContent=blocked?`${issues.definitions.E05.marker||'设备暂不可用'} ›`:restricted?`${issues.definitions.E53.marker||'暂不可加热'} ›`:'';
@@ -253,7 +260,7 @@
       }
       $(`[data-device-image="${side}"]`)?.classList.toggle('device-unavailable',blocked&&!wholeDeviceFault);
     }
-    $('[data-device-image="main"]')?.classList.toggle('device-unavailable',(issues.blocked('L')||issues.blocked('R'))&&(!wholeDeviceFault||v3ProReview));
+    $('[data-device-image="main"]')?.classList.toggle('device-unavailable',issues.blocked('L')||issues.blocked('R'));
   }
   function submissionMarkup(){const busy=issues.data.task?.status==='submitting';return `<span class="problem-copy"><span class="problem-title">${busy?'提交中…':'问题提交'}</span><span class="problem-subtitle">提交设备问题信息，供客服排查</span></span>${busy?'<span class="submit-spinner" aria-hidden="true"></span>':icons.chevron}`;}
   function updateSubmissionRow(){const row=$('#problem-submit');if(!row)return;row.disabled=issues.data.task?.status==='submitting';row.setAttribute('aria-busy',String(row.disabled));row.innerHTML=submissionMarkup();}
@@ -355,7 +362,31 @@
   function levelTicks(value){return Array.from({length:9},(_,i)=>{const n=9-i;return `<i class="tick ${i%2?'minor':''} ${n<value?'used':''}" style="top:${i/8*100}%" aria-hidden="true"></i>`;}).join('');}
   function levelCard(){return `<section class="card level-card" aria-label="Suction level"><div class="card-heading">${icons.level}<span>Level</span><span class="range-hint">1~9</span></div><div class="level-columns">${levelColumn('L')}<div class="level-column both-column"><div class="level-caption both-caption">${icons.both}Both</div><div class="both-rail" role="slider" tabindex="0" aria-label="Both suction levels" aria-valuemin="1" aria-valuemax="9" aria-valuenow="${state.levels.L}">${Array.from({length:7},(_,i)=>`<i class="tick" style="top:${22+i*24}px;width:${32-i*4}px"></i>`).join('')}<div class="both-thumb">${icons.double}</div></div></div>${levelColumn('R')}</div></section>`;}
   function isNightOn(){return state.nightPreference&&!state.running;}
-  function nightCard(){const on=isNightOn();return `<section class="card night-card ${on?'on':''}" aria-label="Night light"><div class="night-heading">${icons.light}<span>Night Light</span><span class="auto">Auto</span>${toggle('night-toggle',on,'Night light')}</div><div class="brightness" ${on?'':'hidden'}><div class="brightness-rail"><div class="brightness-fill" style="clip-path:inset(0 ${100-state.brightness}% 0 0)"></div></div><div class="brightness-dots">${[0,25,50,75,100].map(n=>`<i class="${n<=state.brightness?'active':''}"></i>`).join('')}</div><output class="brightness-value" style="left:${state.brightness}%">${state.brightness}%</output><input id="brightness-range" aria-label="Night light brightness" type="range" min="0" max="100" step="25" value="${state.brightness}"></div></section>`;}
+  function nightCard(){
+    const on=isNightOn();
+    const lightName=deviceFaultReview?'Light':'Night Light';
+    const pauseLightSetting=deviceFaultReview?`
+      <label class="pause-light-setting">
+        <span>Light when paused</span>
+        <span class="pause-light-value">
+          <span aria-hidden="true">${state.pauseLightSeconds} sec</span>
+          ${icons.chevron}
+        </span>
+        <select id="pause-light-duration" aria-label="Light when paused">
+          ${pauseLightDurations.map(seconds=>`<option value="${seconds}" ${seconds===state.pauseLightSeconds?'selected':''}>${seconds} sec</option>`).join('')}
+        </select>
+      </label>`:'';
+    return `<section class="card night-card ${on?'on':''}" aria-label="${lightName}">
+      <div class="night-heading">${icons.light}<span>${lightName}</span>${deviceFaultReview?'':'<span class="auto">Auto</span>'}${toggle('night-toggle',on,lightName)}</div>
+      <div class="brightness" ${on?'':'hidden'}>
+        <div class="brightness-rail"><div class="brightness-fill" style="clip-path:inset(0 ${100-state.brightness}% 0 0)"></div></div>
+        <div class="brightness-dots">${[0,25,50,75,100].map(n=>`<i class="${n<=state.brightness?'active':''}"></i>`).join('')}</div>
+        <output class="brightness-value" style="left:${state.brightness}%">${state.brightness}%</output>
+        <input id="brightness-range" aria-label="Night light brightness" type="range" min="0" max="100" step="25" value="${state.brightness}">
+      </div>
+      ${pauseLightSetting}
+    </section>`;
+  }
   function renderControl(resetScroll=true){
     const scroll=content.scrollTop;
     content.innerHTML=`<div class="control-page">${hero()}${modeCard()}${levelCard()}${nightCard()}</div>`;
@@ -379,10 +410,20 @@
     }));
     $$('.level-rail',content).forEach(bindLevel);
     bindBoth($('.both-rail',content));
+    bindLightControls();
+  }
+  function bindLightControls(){
     $('#night-toggle').addEventListener('click',()=>{if(state.running)return;state.nightPreference=!state.nightPreference;updateNight();});
+    $('#pause-light-duration')?.addEventListener('change',event=>{
+      state.pauseLightSeconds=Number(event.currentTarget.value);
+      $('.pause-light-value span').textContent=`${state.pauseLightSeconds} sec`;
+    });
     bindBrightness();
   }
-  function updateNight(){const old=$('.night-card');old.outerHTML=nightCard();$('#night-toggle').addEventListener('click',()=>{if(state.running)return;state.nightPreference=!state.nightPreference;updateNight();});bindBrightness();}
+  function updateNight(){
+    $('.night-card').outerHTML=nightCard();
+    bindLightControls();
+  }
   function bindBrightness(){const range=$('#brightness-range');range.addEventListener('input',()=>{state.brightness=Number(range.value);$('.brightness-fill').style.clipPath=`inset(0 ${100-state.brightness}% 0 0)`;const label=$('.brightness-value');label.style.left=`${state.brightness}%`;label.textContent=`${state.brightness}%`;$$('.brightness-dots i').forEach((dot,i)=>dot.classList.toggle('active',i*25<=state.brightness));});}
   function updateLevel(side){const rail=$(`[data-level="${side}"]`);if(!rail)return;const value=state.levels[side];rail.setAttribute('aria-valuenow',value);const thumb=$('.level-thumb',rail);thumb.style.top=`${(9-value)/8*184}px`;thumb.innerHTML=levelText(value);const bubble=$('.drag-bubble',rail);bubble.style.top=thumb.style.top;bubble.textContent=value;$$('.tick',rail).forEach((tick,i)=>tick.classList.toggle('used',9-i<value));}
   function bindLevel(rail){
