@@ -19,7 +19,8 @@
 .definition-cell[hidden]{display:none}
 .copy-box p{font-size:15px}
 .fault-copy-line{display:block;text-align:start}
-.fault-copy-contact{white-space:nowrap}
+.fault-copy-contact{white-space:nowrap;font-size:13px}
+.fault-copy-line:last-child{white-space:nowrap}
 
 .queue-option{margin:12px 0 0}.queue-option[hidden]{display:none}.copy-box+.copy-box{margin-top:12px}
 
