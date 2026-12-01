@@ -18,8 +18,8 @@ html.embedded,html.embedded body{width:390px;height:848px;min-width:0;min-height
 #event-reminder.device-fault-review.has-next p{margin-inline-start:26px}
 #event-reminder.device-fault-review .event-symbol{background:#a56b00}
 .fault-copy-line{display:block;text-align:start}
-.fault-copy-contact{white-space:nowrap}
-#phone.device-fault-review .blocking-card{padding:22px 20px 14px}
+.fault-copy-contact{white-space:nowrap;font-size:13px}
+#phone.device-fault-review .blocking-card{width:308px;padding:22px 20px 14px}
 #phone.device-fault-review .blocking-card h2{margin:0 0 10px;text-align:start}
 #phone.device-fault-review .blocking-card p{margin:0 0 18px}
 #phone.device-fault-review.event-reminder-open:not(.event-reminder-collapsed) #page-content{
