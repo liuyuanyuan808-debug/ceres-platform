@@ -17,6 +17,10 @@
     return [reason, action, `${condition}，`, `请联系客服（代码：${code}）`];
   }
 
+  const batteryOverheat = ['E05', '电池温度过高', 'blocking', '冷却到固件恢复条件，设备确认异常解除后恢复。'];
+  const storageFault = ['F41', '存储故障', 'blocking', '执行存储异常限制；检修或更换后由设备确认解除。'];
+  const communicationFault = ['E42', '通信错误', 'blocking', '指设备内部通信错误，不等同于手机蓝牙断连。'];
+
   window.V4FaultReview = {
     reminderQueue: ['U32', 'U51'],
     models: {
@@ -25,7 +29,7 @@
         codes: [
           ['U01', '电池电量极低', 'reminder', '沿用历史低电提醒；解除后可再次提醒。'],
           ['F02', '电池电压过低关机', 'reminder', '沿用历史低电提醒；达到充电恢复条件后解除，可再次提醒。'],
-          ['E05', '电池温度过高', 'blocking', '冷却到固件恢复条件，设备确认异常解除后恢复。'],
+          batteryOverheat,
           ['E11', '电机堵转／驱动过流', 'blocking', '排除泵体或气路异物并重启，不自动重启设备。'],
           ['F12', '电机开路', 'blocking', '重新上电检测；必要时联系售后检修。'],
           ['U32', '环境温度过低', 'reminder', '达到固件恢复条件后解除，不新增页面阻断。'],
@@ -35,10 +39,14 @@
       v3: {
         name: 'V3',
         codes: [
-          ['F41', '存储故障', 'blocking', '执行存储异常限制；检修或更换后由设备确认解除。'],
-          ['E42', '通信错误', 'blocking', '指设备内部通信错误，不等同于手机蓝牙断连。'],
+          storageFault,
+          communicationFault,
           ['U51', '按键卡滞', 'reminder', '仅限制实体按键相关控制，保留其他 App 控制。'],
         ],
+      },
+      v3pro: {
+        name: 'V3 Pro',
+        codes: [batteryOverheat, storageFault, communicationFault],
       },
     },
     deviceTitle(side) {

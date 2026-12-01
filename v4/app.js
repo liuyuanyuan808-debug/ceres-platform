@@ -1,12 +1,15 @@
 const { models: DATA, deviceTitle, reminderQueue, renderMessage } = window.V4FaultReview;
 let model = 'm5';
 let selected = null;
+const isV3Pro = () => model === 'v3pro';
 const queuePreset = 'reminder-queue';
 const $ = selector => document.querySelector(selector);
 
 function renderList() {
   const device = DATA[model];
   const fault = device.codes.find(([code]) => code === selected);
+  const kind = isV3Pro() ? $('#fault-impact').value : fault?.[2];
+  $('#fault-scenario').hidden = !isV3Pro() || !fault;
   $('#summary').textContent = `${device.name} · 选择正常状态或错误码，点击设备上的叹号可查看异常提示。`;
   $('#count').textContent = `${device.codes.length} 个`;
   $('#normal-state').setAttribute('aria-pressed', String(!selected));
@@ -14,14 +17,14 @@ function renderList() {
   $('#reminder-queue').setAttribute('aria-pressed', String(selected === queuePreset));
   $('#error-list').innerHTML = device.codes.map(([code, name, kind]) => {
     const active = code === selected;
-    const kindLabel = kind === 'blocking' ? '阻断式提示' : '事件提醒';
+    const kindLabel = isV3Pro() ? '阻断式提示 / 事件提醒' : kind === 'blocking' ? '阻断式提示' : '事件提醒';
     return `<button type="button" class="error-item ${active ? 'active' : ''}" data-code="${code}" aria-pressed="${active}"><span class="code">${code}</span><span><strong>${name}</strong><small>${kindLabel}</small></span></button>`;
   }).join('');
-  renderPhone(device, fault);
-  renderCopy(fault);
+  renderPhone(device, fault, kind);
+  renderCopy(fault, kind);
 }
 
-function renderPhone(device, fault) {
+function renderPhone(device, fault, kind) {
   const params = new URLSearchParams({
     embed: '1',
     instance: `${model}-device-${selected || 'normal'}-${Date.now()}`,
@@ -29,19 +32,20 @@ function renderPhone(device, fault) {
     hideSync: '1',
     deviceFaultReview: '1',
   });
-  if (model === 'v3') params.set('model', 'v3');
+  if (model !== 'm5') params.set('model', model);
   if (selected === queuePreset) params.set('preset', queuePreset);
   if (fault) {
-    const [code, , kind] = fault;
+    const [code] = fault;
     const blocking = kind === 'blocking';
     params.set('displayCode', code);
+    if (isV3Pro()) params.set('faultImpact', kind);
     params.set('preset', blocking ? 'blocking-open' : 'event-open');
     params.set('case', blocking ? 'E05' : 'E53');
   }
   $('#phone').innerHTML = `<iframe class="original-app" title="${device.name} 原版控制页" src="../app.html?${params}"></iframe>`;
 }
 
-function renderCopy(fault) {
+function renderCopy(fault, kind) {
   $('[data-device-key]').hidden = selected !== 'U51' && selected !== queuePreset;
   if (selected === queuePreset) {
     $('.definition-cell').hidden = false;
@@ -59,17 +63,19 @@ function renderCopy(fault) {
   }
   $('.definition-cell').hidden = !fault;
   if (!fault) return;
-  const [code, , kind, rule] = fault;
-  const title = deviceTitle(kind === 'blocking' ? 'L' : 'R');
+  const [code, , , rule] = fault;
+  const title = kind === 'blocking' && isV3Pro() ? '设备异常' : deviceTitle(kind === 'blocking' ? 'L' : 'R');
   $('#copy-card').innerHTML = `<div class="copy-box"><div class="code-large">${title}</div><p></p></div>`;
   renderMessage($('#copy-card p'), code);
-  $('#rule-card').innerHTML = `<div class="rule-box"><p>${rule}</p></div>`;
+  const example = isV3Pro() && kind === 'reminder' ? '原型以右侧吸力调档受限为例。' : '';
+  $('#rule-card').innerHTML = `<div class="rule-box"><p>${rule}${example}</p></div>`;
 }
 
 $('[data-device-key]').addEventListener('click', event => {
   const action = 'press-device-key:' + event.currentTarget.dataset.deviceKey;
   $('.original-app').contentWindow.postMessage({type: 'review-command', action}, location.origin);
 });
+$('#fault-impact').addEventListener('change', renderList);
 $('#normal-state').addEventListener('click', () => {
   selected = null;
   renderList();
