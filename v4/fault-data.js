@@ -13,7 +13,7 @@
   };
 
   function messageParts(code) {
-    const [reason, action, condition = '仍无法使用'] = messages[code];
+    const [reason, action, condition = '若设备无法使用'] = messages[code];
     return [reason, action, `${condition}，`, `请联系客服（代码：${code}）`];
   }
 
