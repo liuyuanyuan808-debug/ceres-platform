@@ -132,9 +132,8 @@
       const fault=issues.data.faults.find(item=>issues.definitions[item.code].kind==='blocking')||issues.data.faults[0];
       if(fault){
         const sideName=fault.side==='L'?'左侧':'右侧';
-        const detail=issues.definitions[fault.code].kind==='blocking'?'故障':'异常';
-        showDeviceFault(fault.side,fault.code);
-        if(dualPumpReview)showFeedback(`无法同步，${sideName}设备${detail}。`);
+        if(dualPumpReview)showFeedback(`${sideName}设备异常，无法同步`);
+        else showDeviceFault(fault.side,fault.code);
         return;
       }
       if(dualPumpReview){
