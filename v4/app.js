@@ -75,7 +75,7 @@ function renderCopy(fault, kind, side) {
   renderMessage($('#copy-card p'), code);
   const example = isV3Pro() && kind === 'reminder' ? '原型以右侧吸力调档受限为例。' : '';
   const syncRule = model === 'm5' && kind === 'blocking'
-    ? `<p>出现故障时自动解除 Sync。故障侧置灰且不可选，可切换到正常侧继续使用。再次点击 Sync，仅短暂提示「${side === 'L' ? '左侧' : '右侧'}设备异常，无法同步」。</p>`
+    ? `<p>出现故障时自动解除 Sync。关闭弹窗后，点击故障设备可切回该侧，吸乳方案、档位及启停键置灰且不可操作。切换到正常侧可继续使用。再次点击 Sync，仅短暂提示「${side === 'L' ? '左侧' : '右侧'}设备异常，无法同步」。</p>`
     : '';
   $('#rule-card').innerHTML = `<div class="rule-box"><p>${rule}${example}</p>${syncRule}</div>`;
 }
