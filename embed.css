@@ -46,6 +46,7 @@ html.embedded,html.embedded body{width:390px;height:848px;min-width:0;min-height
   border-color:#d88c9e;
   box-shadow:inset 0 0 12px #cb44652e;
 }
+.pump-selector:disabled {cursor:default}
 .hero:has([data-device-image="L"].device-unavailable) .device-state.left,
 .hero:has([data-device-image="R"].device-unavailable) .device-state.right {opacity:.58}
 .sync-control[aria-pressed="false"] {color:#786971}
@@ -78,6 +79,17 @@ html.embedded,html.embedded body{width:390px;height:848px;min-width:0;min-height
 }
 .device-fault-badge[data-severity="blocking"] > span::before,
 .device-fault-badge[data-severity="blocking"] > span::after{content:none}
+.hero-pump > .device-fault-badge[data-severity="blocking"] {
+  inset:-8px -25px -38px;
+  width:auto;
+  height:auto;
+  cursor:pointer;
+}
+.hero-pump > .device-fault-badge[data-severity="blocking"] > span {
+  position:absolute;
+  top:14px;
+  right:21px;
+}
 .device-fault-badge:focus-visible{outline-offset:-6px}
 .v3-device .device-fault-badge{top:9px;right:13px}
 .v3-device .device-fault-badge:not([hidden]) + .device-fault-badge{right:57px}
@@ -178,25 +190,4 @@ html.embedded,html.embedded body{width:390px;height:848px;min-width:0;min-height
   background:var(--fault-muted-fill);
   color:var(--fault-muted-text);
   box-shadow:none;
-}
-
-#phone.fault-selection-locked .mode-card,
-#phone.fault-selection-locked .level-card {
-  filter:grayscale(1);
-  opacity:.62;
-}
-.fault-selection-locked .mode-option,
-.fault-selection-locked .level-rail,
-.fault-selection-locked .both-rail {
-  cursor:default;
-}
-#phone.fault-selection-locked #pumping-actions button {
-  background:#e1dfe2;
-  color:#69656a;
-  box-shadow:none;
-  cursor:default;
-}
-.fault-selection-locked #pumping-actions .pause i,
-.fault-selection-locked #pumping-actions .stop-square {
-  background:#69656a;
 }

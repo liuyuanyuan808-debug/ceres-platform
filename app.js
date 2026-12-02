@@ -121,9 +121,6 @@
   function levelBlocked(side){
     return issues.blocked(side)||Boolean(levelRestriction(side));
   }
-  function pumpingControlsLocked(){
-    return dualPumpReview&&issues.blocked(state.selectedSide);
-  }
   function showLevelRestriction(...sides){
     const blocked=sides.filter(side=>issues.blocked(side));
     if(blocked.length){showRestrictedOperation(...blocked);return;}
@@ -252,20 +249,13 @@
     eventBlocker.hidden=false;phone.classList.add('blocking-open');$('#demo-blocking').setAttribute('aria-pressed','true');closeBlockingButton.focus({preventScroll:true});
   }
   function updateFaultControls(){
-    const locked=pumpingControlsLocked();
     if(deviceFaultReview){
       const leftBlocked=issues.blocked('L'),rightBlocked=issues.blocked('R');
-      phone.classList.toggle('has-blocked-pump',!dualPumpReview&&(leftBlocked||rightBlocked));
+      phone.classList.toggle('has-blocked-pump',dualPumpReview?leftBlocked&&rightBlocked:leftBlocked||rightBlocked);
       if(dualPumpReview){
         if(issues.data.faults.length)state.sync=false;
+        if(leftBlocked!==rightBlocked)state.selectedSide=leftBlocked?'R':'L';
         updatePumpSelection();
-        phone.classList.toggle('fault-selection-locked',locked);
-        for(const button of $$('.mode-option, #pumping-actions button'))button.disabled=locked;
-        const bothRail=$('.both-rail',content);
-        if(bothRail){
-          bothRail.setAttribute('aria-disabled',String(locked));
-          bothRail.tabIndex=locked?-1:0;
-        }
       }
     }
     const wholeDeviceFault=issues.data.faults.some(fault=>issues.definitions[fault.code].scope==='device');
@@ -273,9 +263,9 @@
       const blocked=issues.blocked(side),restricted=issues.heatingRestricted(side);
       const rail=$(`[data-level="${side}"]`);
       if(rail){
-        const visuallyUnavailable=locked||(deviceFaultReview?levelBlocked(side):blocked&&!wholeDeviceFault);
+        const visuallyUnavailable=deviceFaultReview?levelBlocked(side):blocked&&!wholeDeviceFault;
         rail.setAttribute('aria-disabled',String(visuallyUnavailable));
-        rail.tabIndex=dualPumpReview&&visuallyUnavailable?-1:0;
+        rail.tabIndex=dualPumpReview&&blocked?-1:0;
         rail.classList.toggle('restricted',visuallyUnavailable);
       }
       const note=$(`[data-device-note="${side}"]`);
@@ -303,10 +293,6 @@
   function syncIssueUI(event={}){
     if(event.type==='reset'||event.type==='recovery')resetWarmTip();
     if(event.type==='task_started'||event.type==='prepared'){clearTimeout(toastTimer);$('#issue-toast').hidden=true;}
-    if(dualPumpReview&&event.type==='fault'&&!event.repeated&&pumpingControlsLocked()){
-      const otherSide=state.selectedSide==='L'?'R':'L';
-      if(!issues.blocked(otherSide))state.selectedSide=otherSide;
-    }
     let stopped=false;
     for(const side of ['L','R'])if(issues.blocked(side)&&state.activeSides[side]){state.elapsedSides[side]=Math.floor((Date.now()-state.sideStartedAt[side])/1000);state.activeSides[side]=false;stopped=true;}
     if(stopped){state.running=Object.values(state.activeSides).some(Boolean);if($('.night-card'))updateNight();renderActions();updateTimers();}
@@ -396,7 +382,8 @@
     icon.innerHTML=state.sync?'<img src="assets/icon-sync.png" alt="">':icons.unlink;
     for(const button of $$('[data-pump-side]',content)){
       const side=button.dataset.pumpSide;
-      button.setAttribute('aria-pressed',String(!state.sync&&state.selectedSide===side));
+      button.disabled=issues.blocked(side);
+      button.setAttribute('aria-pressed',String(!state.sync&&!button.disabled&&state.selectedSide===side));
     }
     setModeSelection();
   }
@@ -456,10 +443,9 @@
   function bindControl(){
     if(!hideSync)$('.sync-control',content).addEventListener('click',trySync);
     $$('[data-pump-side]',content).forEach(button=>button.addEventListener('click',()=>{
-      if(state.sync||state.selectedSide===button.dataset.pumpSide)return;
-      cancelHold();
+      if(state.sync||button.disabled)return;
       state.selectedSide=button.dataset.pumpSide;
-      updateFaultControls();
+      updatePumpSelection();
     }));
     if(dualPumpReview)updatePumpSelection();
     $$('[data-device-note]',content).forEach(note=>note.addEventListener('click',()=>showFaultWarmTip(note.dataset.deviceNote)));
@@ -517,27 +503,26 @@
   function bindLevel(rail){
     const side=rail.dataset.level;
     const setFromPointer=e=>{const r=rail.getBoundingClientRect();setLevel(side,clamp(Math.round(9-(e.clientY-r.top)/r.height*8),1,9));};
-    rail.addEventListener('pointerdown',e=>{e.preventDefault();if(pumpingControlsLocked())return;if(levelBlocked(side)){showLevelRestriction(side);return;}rail.setPointerCapture(e.pointerId);rail.classList.add('dragging');$('.drag-bubble',rail).hidden=false;setFromPointer(e);});
-    rail.addEventListener('pointermove',e=>{if(!pumpingControlsLocked()&&!levelBlocked(side)&&rail.hasPointerCapture(e.pointerId))setFromPointer(e);});
+    rail.addEventListener('pointerdown',e=>{e.preventDefault();if(levelBlocked(side)){showLevelRestriction(side);return;}rail.setPointerCapture(e.pointerId);rail.classList.add('dragging');$('.drag-bubble',rail).hidden=false;setFromPointer(e);});
+    rail.addEventListener('pointermove',e=>{if(!levelBlocked(side)&&rail.hasPointerCapture(e.pointerId))setFromPointer(e);});
     const finish=()=>{rail.classList.remove('dragging');$('.drag-bubble',rail).hidden=true;};
     rail.addEventListener('pointerup',finish);rail.addEventListener('pointercancel',finish);
-    rail.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();if(pumpingControlsLocked())return;if(levelBlocked(side)){showLevelRestriction(side);return;}setLevel(side,e.key==='Home'?1:e.key==='End'?9:clamp(state.levels[side]+(e.key==='ArrowUp'?1:-1),1,9));});
+    rail.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();if(levelBlocked(side)){showLevelRestriction(side);return;}setLevel(side,e.key==='Home'?1:e.key==='End'?9:clamp(state.levels[side]+(e.key==='ArrowUp'?1:-1),1,9));});
   }
   function bindBoth(rail){
     let startY, startL, startR;
-    rail.addEventListener('pointerdown',e=>{e.preventDefault();if(pumpingControlsLocked())return;rail.setPointerCapture(e.pointerId);startY=e.clientY;startL=state.levels.L;startR=state.levels.R;});
-    rail.addEventListener('pointermove',e=>{if(pumpingControlsLocked()||!rail.hasPointerCapture(e.pointerId))return;const scale=phone.getBoundingClientRect().width/402;const dy=(startY-e.clientY)/scale;const delta=Math.round(dy/17);if(!levelBlocked('L'))state.levels.L=clamp(startL+delta,1,9);if(!levelBlocked('R'))state.levels.R=clamp(startR+delta,1,9);rail.setAttribute('aria-valuenow',levelBlocked('L')?state.levels.R:state.levels.L);$('.both-thumb',rail).style.transform=`translateY(${clamp(-dy,-73,73)}px)`;updateLevel('L');updateLevel('R');});
-    const notifyAdjustment=()=>{if(pumpingControlsLocked())return;const blocked=['L','R'].filter(side=>levelBlocked(side));if(blocked.length)showLevelRestriction(...blocked);};
+    rail.addEventListener('pointerdown',e=>{e.preventDefault();rail.setPointerCapture(e.pointerId);startY=e.clientY;startL=state.levels.L;startR=state.levels.R;});
+    rail.addEventListener('pointermove',e=>{if(!rail.hasPointerCapture(e.pointerId))return;const scale=phone.getBoundingClientRect().width/402;const dy=(startY-e.clientY)/scale;const delta=Math.round(dy/17);if(!levelBlocked('L'))state.levels.L=clamp(startL+delta,1,9);if(!levelBlocked('R'))state.levels.R=clamp(startR+delta,1,9);rail.setAttribute('aria-valuenow',levelBlocked('L')?state.levels.R:state.levels.L);$('.both-thumb',rail).style.transform=`translateY(${clamp(-dy,-73,73)}px)`;updateLevel('L');updateLevel('R');});
+    const notifyAdjustment=()=>{const blocked=['L','R'].filter(side=>levelBlocked(side));if(blocked.length)showLevelRestriction(...blocked);};
     const finish=()=>{$('.both-thumb',rail).style.transform='';};
     rail.addEventListener('pointerup',()=>{finish();notifyAdjustment();});
     rail.addEventListener('pointercancel',()=>{finish();if(!deviceFaultReview)notifyAdjustment();});
-    rail.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();if(pumpingControlsLocked())return;for(const side of ['L','R']){if(levelBlocked(side))continue;state.levels[side]=clamp(state.levels[side]+(e.key==='ArrowUp'?1:-1),1,9);updateLevel(side);}rail.setAttribute('aria-valuenow',levelBlocked('L')?state.levels.R:state.levels.L);notifyAdjustment();});
+    rail.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();for(const side of ['L','R']){if(levelBlocked(side))continue;state.levels[side]=clamp(state.levels[side]+(e.key==='ArrowUp'?1:-1),1,9);updateLevel(side);}rail.setAttribute('aria-valuenow',levelBlocked('L')?state.levels.R:state.levels.L);notifyAdjustment();});
   }
   function renderActions(){
     actions.hidden=state.page!=='control';if(state.page!=='control')return;
     if(!state.running){actions.innerHTML='<button class="primary-button start-pumping">Start Pumping</button>';$('.start-pumping').addEventListener('click',startPumping);}
     else{actions.innerHTML='<div class="running-actions"><button class="hold-end" aria-label="Hold to end pumping"><span class="hold-fill"></span><span class="hold-label"><i class="stop-square"></i>Hold To End</span></button><button class="pause" aria-label="Pause pumping" aria-disabled="true"><i></i><i></i></button></div>';const button=$('.hold-end');button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);beginHold();});button.addEventListener('pointerup',cancelHold);button.addEventListener('pointercancel',cancelHold);button.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();beginHold();}});button.addEventListener('keyup',cancelHold);button.addEventListener('blur',cancelHold);}
-    if(pumpingControlsLocked())for(const button of $$('button',actions))button.disabled=true;
   }
   function startPumping(){
     const blocked=['L','R'].filter(side=>issues.blocked(side));

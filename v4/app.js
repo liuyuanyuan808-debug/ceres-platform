@@ -13,7 +13,8 @@ function renderList() {
   const side = canChooseSide ? $('#fault-side').value : kind === 'blocking' ? 'L' : 'R';
   $('#fault-scenario').hidden = !isV3Pro() || !fault;
   $('#fault-side-scenario').hidden = !canChooseSide;
-  $('#summary').textContent = `${device.name} · 选择正常状态或错误码，点击设备上的叹号可查看异常提示。`;
+  const faultHint = model === 'm5' ? '发生阻断式故障时，也可点击整个故障奶碗。' : '';
+  $('#summary').textContent = `${device.name} · 选择正常状态或错误码，点击设备上的叹号可查看异常提示。${faultHint}`;
   $('#count').textContent = `${device.codes.length} 个`;
   $('#normal-state').setAttribute('aria-pressed', String(!selected));
   $('#reminder-queue').hidden = model !== 'm5';
@@ -75,7 +76,7 @@ function renderCopy(fault, kind, side) {
   renderMessage($('#copy-card p'), code);
   const example = isV3Pro() && kind === 'reminder' ? '原型以右侧吸力调档受限为例。' : '';
   const syncRule = model === 'm5' && kind === 'blocking'
-    ? `<p>出现故障时自动解除 Sync。关闭弹窗后，点击故障设备可切回该侧，吸乳方案、档位及启停键置灰且不可操作。切换到正常侧可继续使用。再次点击 Sync，仅短暂提示「${side === 'L' ? '左侧' : '右侧'}设备异常，无法同步」。</p>`
+    ? `<p>出现故障时自动解除 Sync。故障侧置灰且不可选，可切换到正常侧继续使用。再次点击 Sync，仅短暂提示「${side === 'L' ? '左侧' : '右侧'}设备异常，无法同步」。</p>`
     : '';
   $('#rule-card').innerHTML = `<div class="rule-box"><p>${rule}${example}</p>${syncRule}</div>`;
 }
