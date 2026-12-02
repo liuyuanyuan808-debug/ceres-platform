@@ -35,6 +35,26 @@ html.embedded,html.embedded body{width:390px;height:848px;min-width:0;min-height
 }
 .v3-device.device-illustration > img{mix-blend-mode:multiply}
 .device-illustration.device-unavailable > img{filter:grayscale(1);opacity:.52}
+.pump-selector {
+  position:absolute;
+  inset:0;
+  border:1px solid transparent;
+  border-radius:48% 48% 31% 31%;
+  cursor:pointer;
+}
+.pump-selector[aria-pressed="true"] {
+  border-color:#d88c9e;
+  box-shadow:inset 0 0 12px #cb44652e;
+}
+.pump-selector:disabled {cursor:default}
+.hero:has([data-device-image="L"].device-unavailable) .device-state.left,
+.hero:has([data-device-image="R"].device-unavailable) .device-state.right {opacity:.58}
+.sync-control[aria-pressed="false"] {color:#786971}
+.sync-control[aria-pressed="false"] .sync-icon {
+  background:#fff;
+  box-shadow:0 2px 8px #30212614;
+}
+.sync-control[aria-pressed="false"] svg {stroke:#281622}
 .device-fault-badge{
   position:absolute;top:-3px;right:-13px;z-index:1;
   display:grid;place-items:center;width:44px;height:44px;border-radius:50%;

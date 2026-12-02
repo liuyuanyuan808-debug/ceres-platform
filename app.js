@@ -4,6 +4,7 @@
   const v3ProReview=embedded&&reviewParams.get('deviceFaultReview')==='1'&&reviewParams.get('model')==='v3pro';
   const v3Model=reviewParams.get('model')==='v3'||v3ProReview;
   const deviceFaultReview=embedded&&reviewParams.get('deviceFaultReview')==='1';
+  const dualPumpReview=deviceFaultReview&&!v3Model;
   const v4Review=deviceFaultReview?window.V4FaultReview:null;
   const reviewModel=v3ProReview?'v3pro':v3Model?'v3':'m5';
   const reviewFaults=v4Review?.models[reviewModel].codes;
@@ -30,8 +31,9 @@
   const phone = $('#phone'), content = $('#page-content'), actions = $('#pumping-actions'), modal = $('#modal-layer');
   const pauseLightDurations = [5, 15, 30];
   const state = {page:'control',mode:'stimulation',levels:{L:1,R:1},night:true,nightPreference:false,brightness:50,pauseLightSeconds:15,autoNight:true,running:false,startedAt:0,elapsed:0,activeSides:{L:false,R:false},elapsedSides:{L:0,R:0},sideStartedAt:{L:0,R:0},hold:null,record:null,dialog:null,checks:{L:true,R:true},saving:false};
+  Object.assign(state,{sync:dualPumpReview,selectedSide:'L',modes:{L:state.mode,R:state.mode}});
   let restoredReviewUI=false;
-  const reviewUIKeys=['page','mode','levels','night','nightPreference','brightness','pauseLightSeconds','autoNight','running','startedAt','elapsed','activeSides','elapsedSides','sideStartedAt','checks'];
+  const reviewUIKeys=['page','mode','levels','night','nightPreference','brightness','pauseLightSeconds','autoNight','running','startedAt','elapsed','activeSides','elapsedSides','sideStartedAt','checks','sync','selectedSide','modes'];
   if(embedded&&!freshReview)try{const saved=JSON.parse(appStorage.getItem('review-ui')||'null');if(saved){for(const key of reviewUIKeys)if(key in saved)state[key]=saved[key];restoredReviewUI=true;}}catch{}
   if(embedded)addEventListener('pagehide',()=>{const saved=Object.fromEntries(reviewUIKeys.map(key=>[key,state[key]]));saved.scrollTop=content.scrollTop;appStorage.setItem('review-ui',JSON.stringify(saved));});
   const issues=window.PrototypeIssueModel.create({storage:appStorage,now:reviewNow,faultDefinitions});
@@ -40,6 +42,7 @@
     back:svg('<path d="m14 4-8 8 8 8"/>'),
     settings:svg('<path d="m7 3-5 9 5 9h10l5-9-5-9Z"/><circle cx="12" cy="12" r="3"/>'),
     link:svg('<path d="m9 14 6-6M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M13 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/>','','0 0 22 24'),
+    unlink:svg('<path d="m10 13 4-4m-5-2-1 1a4 4 0 0 0 0 6m7 3 1-1a4 4 0 0 0 0-6M5 13l-1 1a4 4 0 0 0 6 6l1-1m2-14 1-1a4 4 0 0 1 6 6l-1 1M4 4l2 2m12 12 2 2"/>'),
     both:svg('<path d="M8 8H6a4 4 0 0 0 0 8h2m8-8h2a4 4 0 0 1 0 8h-2M8 12h8"/>'),
     modes:svg('<rect x="2" y="2" width="7" height="7" rx="2"/><path d="m17 1 5 5-5 5-5-5Z"/><rect x="2" y="14" width="7" height="8" rx="2"/><rect x="14" y="14" width="8" height="8" rx="2"/>'),
     level:svg('<circle cx="12" cy="12" r="10"/><path d="M6 13v-2a6 6 0 0 1 12 0v2M12 7v6"/><circle cx="12" cy="15" r="2"/>'),
@@ -126,8 +129,23 @@
   }
   function trySync(){
     if(deviceFaultReview){
-      const fault=issues.data.faults.find(item=>issues.blocked(item.side))||issues.data.faults[0];
-      if(fault)showDeviceFault(fault.side);
+      const fault=issues.data.faults.find(item=>issues.definitions[item.code].kind==='blocking')||issues.data.faults[0];
+      if(fault){
+        const sideName=fault.side==='L'?'左侧':'右侧';
+        const detail=issues.definitions[fault.code].kind==='blocking'?'故障':'异常';
+        showDeviceFault(fault.side,fault.code);
+        if(dualPumpReview)showFeedback(`无法同步，${sideName}设备${detail}。`);
+        return;
+      }
+      if(dualPumpReview){
+        state.sync=!state.sync;
+        if(state.sync){
+          const otherSide=state.selectedSide==='L'?'R':'L';
+          state.modes[otherSide]=state.modes[state.selectedSide];
+          setLevel(state.selectedSide,state.levels[state.selectedSide]);
+        }
+        updatePumpSelection();
+      }
       return;
     }
     if(issues.data.faults.length)showWarmTip(['L','R'].map(side=>{
@@ -232,7 +250,15 @@
     eventBlocker.hidden=false;phone.classList.add('blocking-open');$('#demo-blocking').setAttribute('aria-pressed','true');closeBlockingButton.focus({preventScroll:true});
   }
   function updateFaultControls(){
-    if(deviceFaultReview)phone.classList.toggle('has-blocked-pump',issues.blocked('L')||issues.blocked('R'));
+    if(deviceFaultReview){
+      const leftBlocked=issues.blocked('L'),rightBlocked=issues.blocked('R');
+      phone.classList.toggle('has-blocked-pump',dualPumpReview?leftBlocked&&rightBlocked:leftBlocked||rightBlocked);
+      if(dualPumpReview){
+        if(issues.data.faults.length)state.sync=false;
+        if(leftBlocked!==rightBlocked)state.selectedSide=leftBlocked?'R':'L';
+        updatePumpSelection();
+      }
+    }
     const wholeDeviceFault=issues.data.faults.some(fault=>issues.definitions[fault.code].scope==='device');
     for(const side of ['L','R']){
       const blocked=issues.blocked(side),restricted=issues.heatingRestricted(side);
@@ -240,7 +266,7 @@
       if(rail){
         const visuallyUnavailable=deviceFaultReview?levelBlocked(side):blocked&&!wholeDeviceFault;
         rail.setAttribute('aria-disabled',String(visuallyUnavailable));
-        rail.tabIndex=0;
+        rail.tabIndex=dualPumpReview&&blocked?-1:0;
         rail.classList.toggle('restricted',visuallyUnavailable);
       }
       const note=$(`[data-device-note="${side}"]`);
@@ -346,7 +372,29 @@
     if(!deviceFaultReview)return `<img class="${className}" src="${src}" alt="${alt}">`;
     const imageKey=sides.length===1?sides[0]:'main';
     const badges=sides.map(side=>`<button type="button" class="device-fault-badge" data-device-fault="${side}" hidden><span aria-hidden="true">!</span></button>`).join('');
-    return `<div class="${className} device-illustration" data-device-image="${imageKey}"><img src="${src}" alt="${alt}">${badges}</div>`;
+    const select=dualPumpReview?`<button type="button" class="pump-selector" data-pump-side="${imageKey}" aria-label="${imageKey==='L'?'Left':'Right'} pump"></button>`:'';
+    return `<div class="${className} device-illustration" data-device-image="${imageKey}"><img src="${src}" alt="${alt}">${select}${badges}</div>`;
+  }
+  function updatePumpSelection(){
+    const syncButton=$('.sync-control',content);
+    if(!syncButton)return;
+    syncButton.setAttribute('aria-pressed',String(state.sync));
+    const icon=$('.sync-icon',syncButton);
+    icon.innerHTML=state.sync?'<img src="assets/icon-sync.png" alt="">':icons.unlink;
+    for(const button of $$('[data-pump-side]',content)){
+      const side=button.dataset.pumpSide;
+      button.disabled=issues.blocked(side);
+      button.setAttribute('aria-pressed',String(!state.sync&&!button.disabled&&state.selectedSide===side));
+    }
+    setModeSelection();
+  }
+  function setModeSelection(){
+    const mode=dualPumpReview?state.modes[state.selectedSide]:state.mode;
+    for(const button of $$('.mode-option',content)){
+      const active=button.dataset.mode===mode;
+      button.classList.toggle('active',active);
+      button.setAttribute('aria-pressed',String(active));
+    }
   }
   function hero(){return `<section class="hero ${v3Model?'v3-model':''}" aria-label="Connected breast pumps">
     ${v3Model
@@ -354,7 +402,7 @@
       :deviceIllustration('hero-pump left','assets/pump-left.png','Left M5 Ultra breast pump',['L'])
         +deviceIllustration('hero-pump right','assets/pump-right.png','Right M5 Ultra breast pump',['R'])}
 
-    ${hideSync?'': '<button class=\"sync-control\" aria-label=\"Sync\" aria-disabled=\"true\"><span class=\"sync-icon\"><img src=\"assets/icon-sync.png\" alt=\"\"></span><span>Sync</span></button>'}
+    ${hideSync?'': `<button type="button" class="sync-control" aria-label="Sync" ${dualPumpReview?`aria-pressed="${state.sync}"`:'aria-disabled="true"'}><span class="sync-icon"><img src="assets/icon-sync.png" alt=""></span><span>Sync</span></button>`}
     ${['L','R'].map(s=>`<div class="device-state ${s==='L'?'left':'right'}"><div class="battery-row">${s}${battery(s)}</div><div class="timer" data-timer="${s}">${formatTime(state.elapsedSides[s])}</div>${deviceFaultReview?'':`<button class="device-note" data-device-note="${s}" aria-label="查看${s==='L'?'左侧':'右侧'}设备故障说明"></button>`}</div>`).join('')}</section>`;}
   function modeCard(){return `<section class="card mode-card" aria-label="Pumping mode"><div class="mode-heading">${icons.modes}<span>Manual</span><span style="margin-left:auto">${icons.chevron}</span></div><div class="mode-switch">${['stimulation','expression','mixed'].map(m=>`<button class="mode-option ${state.mode===m?'active':''}" data-mode="${m}" aria-pressed="${state.mode===m}"><img src="assets/mode-${m}.png" alt=""><span>${m[0].toUpperCase()+m.slice(1)}</span></button>`).join('')}</div></section>`;}
   function levelColumn(side){const value=state.levels[side];return `<div class="level-column"><div class="level-caption">${side}</div><div class="level-rail" data-level="${side}" role="slider" tabindex="0" aria-label="${side==='L'?'Left':'Right'} suction level" aria-valuemin="1" aria-valuemax="9" aria-valuenow="${value}">${levelTicks(value)}<div class="level-thumb" style="top:${(9-value)/8*184}px">${levelText(value)}</div><div class="drag-bubble" hidden>${value}</div></div></div>`;}
@@ -395,9 +443,26 @@
   }
   function bindControl(){
     if(!hideSync)$('.sync-control',content).addEventListener('click',trySync);
+    $$('[data-pump-side]',content).forEach(button=>button.addEventListener('click',()=>{
+      if(state.sync||button.disabled)return;
+      state.selectedSide=button.dataset.pumpSide;
+      updatePumpSelection();
+    }));
+    if(dualPumpReview)updatePumpSelection();
     $$('[data-device-note]',content).forEach(note=>note.addEventListener('click',()=>showFaultWarmTip(note.dataset.deviceNote)));
     $$('[data-device-fault]',content).forEach(badge=>badge.addEventListener('click',()=>showDeviceFault(badge.dataset.deviceFault)));
     $$('.mode-option',content).forEach(btn=>btn.addEventListener('click',()=>{
+      if(dualPumpReview){
+        const sides=state.sync?['L','R']:[state.selectedSide];
+        if(sides.every(side=>issues.blocked(side))){showRestrictedOperation(...sides);return;}
+        for(const side of sides){
+          if(state.modes[side]===btn.dataset.mode)continue;
+          state.modes[side]=btn.dataset.mode;
+          setLevel(side,1);
+        }
+        setModeSelection();
+        return;
+      }
       if(state.mode===btn.dataset.mode)return;
       const blocked=['L','R'].filter(side=>issues.blocked(side));
       if(blocked.length===2){
@@ -426,14 +491,24 @@
   }
   function bindBrightness(){const range=$('#brightness-range');range.addEventListener('input',()=>{state.brightness=Number(range.value);$('.brightness-fill').style.clipPath=`inset(0 ${100-state.brightness}% 0 0)`;const label=$('.brightness-value');label.style.left=`${state.brightness}%`;label.textContent=`${state.brightness}%`;$$('.brightness-dots i').forEach((dot,i)=>dot.classList.toggle('active',i*25<=state.brightness));});}
   function updateLevel(side){const rail=$(`[data-level="${side}"]`);if(!rail)return;const value=state.levels[side];rail.setAttribute('aria-valuenow',value);const thumb=$('.level-thumb',rail);thumb.style.top=`${(9-value)/8*184}px`;thumb.innerHTML=levelText(value);const bubble=$('.drag-bubble',rail);bubble.style.top=thumb.style.top;bubble.textContent=value;$$('.tick',rail).forEach((tick,i)=>tick.classList.toggle('used',9-i<value));}
+  function setLevel(side,value){
+    state.levels[side]=value;
+    updateLevel(side);
+    if(dualPumpReview&&state.sync){
+      const otherSide=side==='L'?'R':'L';
+      state.levels[otherSide]=value;
+      updateLevel(otherSide);
+      $('.both-rail',content)?.setAttribute('aria-valuenow',value);
+    }
+  }
   function bindLevel(rail){
     const side=rail.dataset.level;
-    const setFromPointer=e=>{const r=rail.getBoundingClientRect();state.levels[side]=clamp(Math.round(9-(e.clientY-r.top)/r.height*8),1,9);updateLevel(side);};
+    const setFromPointer=e=>{const r=rail.getBoundingClientRect();setLevel(side,clamp(Math.round(9-(e.clientY-r.top)/r.height*8),1,9));};
     rail.addEventListener('pointerdown',e=>{e.preventDefault();if(levelBlocked(side)){showLevelRestriction(side);return;}rail.setPointerCapture(e.pointerId);rail.classList.add('dragging');$('.drag-bubble',rail).hidden=false;setFromPointer(e);});
     rail.addEventListener('pointermove',e=>{if(!levelBlocked(side)&&rail.hasPointerCapture(e.pointerId))setFromPointer(e);});
     const finish=()=>{rail.classList.remove('dragging');$('.drag-bubble',rail).hidden=true;};
     rail.addEventListener('pointerup',finish);rail.addEventListener('pointercancel',finish);
-    rail.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();if(levelBlocked(side)){showLevelRestriction(side);return;}state.levels[side]=e.key==='Home'?1:e.key==='End'?9:clamp(state.levels[side]+(e.key==='ArrowUp'?1:-1),1,9);updateLevel(side);});
+    rail.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();if(levelBlocked(side)){showLevelRestriction(side);return;}setLevel(side,e.key==='Home'?1:e.key==='End'?9:clamp(state.levels[side]+(e.key==='ArrowUp'?1:-1),1,9));});
   }
   function bindBoth(rail){
     let startY, startL, startR;
@@ -461,8 +536,7 @@
   function pressDeviceKey(side){
     const fault=issues.data.faults.find(item=>item.side===side&&item.code==='U51');
     if(issues.blocked(side)||fault){showDeviceFault(side,fault?.code);return;}
-    state.levels[side]=clamp(state.levels[side]+1,1,9);
-    updateLevel(side);
+    setLevel(side,clamp(state.levels[side]+1,1,9));
   }
   function updateTimers(){for(const side of ['L','R'])if(state.activeSides[side])state.elapsedSides[side]=Math.floor((Date.now()-state.sideStartedAt[side])/1000);state.elapsed=Math.max(state.elapsedSides.L,state.elapsedSides.R);$$('[data-timer]').forEach(t=>t.textContent=formatTime(state.elapsedSides[t.dataset.timer]));}
   setInterval(updateTimers,200);
@@ -538,7 +612,7 @@
     if(e.key==='Tab'&&modal.classList.contains('active')){const focusable=$$('button:not(:disabled):not([aria-disabled="true"]),[tabindex="0"]',modal);const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}
   });
   function reviewCode(){return selectedReviewFault?.[0]||(reviewParams.get('case')==='E53'?'E53':'E05');}
-  function reviewSide(){return issues.definitions[reviewCode()].kind==='reminder'?'R':'L';}
+  function reviewSide(){return issues.definitions[reviewCode()].kind==='reminder'?'R':dualPumpReview&&reviewParams.get('faultSide')==='R'?'R':'L';}
   function reviewSnapshot(){return {instance:reviewParams.get('instance'),page:state.page,code:reviewCode(),faults:issues.data.faults.length,faultItems:issues.data.faults.map(f=>({code:f.code,side:f.side,acknowledged:f.acknowledged,dismissed:f.dismissed})),pending:issues.data.pending.length,cloud:issues.data.cloud.length,taskStatus:issues.data.task?.status||null,taskId:issues.data.task?.id||null,inflight:issues.data.task?.status==='submitting'?issues.data.task.logs.length:0,dayAdvanced:reviewClockOffset>0};}
   function postReviewSnapshot(){if(embedded&&parent!==window)parent.postMessage({type:'review-state',snapshot:reviewSnapshot()},location.origin);}
   function quietFault(code,side){const fault=issues.receive(code,side);if(issues.definitions[code].kind==='blocking')issues.acknowledge(fault.id);else issues.dismiss(fault.id);}
@@ -556,7 +630,7 @@
       for(const reminderCode of v4Review.reminderQueue)quietFault(reminderCode,'R');
     }
     else if(preset==='event-closed')quietFault(selectedReviewFault?.[0]||'E53','R');
-    else if(preset==='blocking-open')issues.receive(selectedReviewFault?.[0]||'E05','L');
+    else if(preset==='blocking-open')issues.receive(selectedReviewFault?.[0]||'E05',side);
     else if(preset==='blocking-queue'){issues.receive('E05','L');issues.receive('E05','R');}
     else if(preset==='mixed-faults'){quietFault('E05','L');quietFault('E53','R');}
     else if(preset==='multi-faults-open'||preset==='multi-faults-quiet'){
